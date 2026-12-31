@@ -1,0 +1,2 @@
+# Input paths relative to Validation
+SP_AST/SP_AST_Test_1.in
