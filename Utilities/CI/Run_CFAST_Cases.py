@@ -60,14 +60,16 @@ def main(suite=None):
     for key in ("STOPFDS", "STOPFDSMAXITER"):
         os.environ.pop(key, None)
     platform = {"linux": "linux", "darwin": "macos", "win32": "win"}.get(sys.platform)
-    if platform == "win32" : platform = "win"
     if not platform:
-        sys.exit("Unsupported platform.")
+        parser.error("Unsupported platform.")
+    if platform == "win" and args.q:
+        parser.error("Slurm is not supported on Windows.")
     target = platform + ("_db" if args.d else "")
+    extension = ".exe" if platform == "win" else ""
     try:
         exe = None
         if not (args.t or args.s or args.ui):
-            exe = executable(args.e or repo / f"Build/CFAST/{args.I}_{target}/cfast8_{target}")
+            exe = executable(args.e or repo / f"Build/CFAST/{args.I}_{target}/cfast8_{target}{extension}")
             os.environ["CFAST"] = exe
             print(f"CFAST executable: {exe}", flush=True)
         first = True

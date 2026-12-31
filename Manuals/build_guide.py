@@ -17,7 +17,8 @@ def references(directory):
 def build(directory):
     doc = directory.name
     argparse.ArgumentParser(description=f"Build {doc}").parse_args()
-    env = dict(os.environ, TEXINPUTS=".:../LaTeX_Style_Files:", texmf_casefold_search="0")
+    texinputs = os.pathsep.join((".", "../LaTeX_Style_Files", ""))
+    env = dict(os.environ, TEXINPUTS=texinputs, texmf_casefold_search="0")
     pdf = directory / f"{doc}.pdf"
     log = directory / f"{doc}.err"
     revision = directory.parent / "Bibliography/gitrevision.tex"

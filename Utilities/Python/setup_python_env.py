@@ -12,6 +12,10 @@ REPO = Path(__file__).resolve().parents[2]
 IMPORTS = "import fdsplotlib, numpy, pandas, scipy, matplotlib, PySide6"
 
 
+def venv_python(env):
+    return env / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+
+
 def select_fds(repo):
     utilities = repo.parent / "fds/Utilities/Python"
     inherited = os.environ.get("PYTHONPATH", "").split(os.pathsep)
@@ -27,13 +31,16 @@ def provision(repo, run):
         if not path.is_file():
             raise FileNotFoundError(f"Missing Python setup file: {path}")
     env = repo / ".github/cfast_python_env"
-    python = env / "bin/python"
+    python = venv_python(env)
     snapshot = env / "cfast_requirements.txt"
-    if not os.access(python, os.X_OK):
+    if not python.is_file() or not os.access(python, os.X_OK):
         if not (3, 9) <= sys.version_info[:2] < (3, 15):
             raise RuntimeError("Python 3.9 through 3.14 is required.")
         run([sys.executable, "-m", "venv", env])
-    if not snapshot.is_file() or snapshot.read_bytes() != requirements.read_bytes():
+        install = True
+    else:
+        install = not snapshot.is_file() or snapshot.read_bytes() != requirements.read_bytes()
+    if install:
         run([python, "-m", "pip", "install", "--upgrade", "pip"])
         run([python, "-m", "pip", "install", "-r", requirements, "-e", utilities])
         shutil.copyfile(requirements, snapshot)

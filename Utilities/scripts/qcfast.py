@@ -106,7 +106,7 @@ def run_case(path, *, exe=None, queue=None, prefix="", strip=False, stop=False,
             stop_file.write_text(f"{iterations}\n")
         else:
             stop_file.unlink(missing_ok=True)
-    slog.write_text(script)
+    slog.write_text(script, encoding="utf-8")
     if not queue:
         print(f"Running locally: {path}", flush=True)
         with log.open("w") as out, err.open("w") as errors:

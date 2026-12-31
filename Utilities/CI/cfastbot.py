@@ -9,7 +9,6 @@ import getpass
 import os
 from pathlib import Path
 import re
-import resource
 import shlex
 import shutil
 import signal
@@ -19,7 +18,7 @@ import sys
 import time
 
 from guides2GH import GUIDES, release
-from run_cfastbot import CI, REPO, parse_options
+from run_cfastbot import CI, REPO, WIN, parse_options
 from setup_python import setup_cfast_python
 
 SMV = REPO.parent / "smv"
@@ -28,7 +27,8 @@ SUITES = ("Verification", "Validation")
 MANUALS = REPO / "Manuals"
 PLOTS = MANUALS / "CFAST_Validation_Guide/SCRIPT_FIGURES/Scatterplots"
 MAC = sys.platform == "darwin"
-WIN =sys.platform == ("win32" or "win")
+LINUX = sys.platform == "linux"
+EXE = ".exe" if WIN else ""
 if MAC:
    COMPILER = "gnu"
    PLATFORM = "macos"
@@ -50,6 +50,12 @@ else:
 
 BUILD = REPO / f"Build/CFAST/{COMPILER}_{PLATFORM}"
 SMV_BUILD = SMV / "Build/smokeview" / SMV_TARGET
+
+
+def build_command(script, *args):
+    if WIN:
+        return [os.environ.get("ComSpec") or "cmd.exe", "/d", "/c", script + ".bat", *args]
+    return [f"./{script}.sh", *args]
 
 
 def append(path, text):
@@ -244,15 +250,22 @@ class Pipeline:
                 self.versions[name] = git(repo, "describe", "--tags", "--always", "--abbrev=7", "--dirty", "--long")
             tooling = os.getenv("CFAST_CI_TOOLING_REVISION") or git(REPO, "rev-parse", "HEAD")
             print("ci_tooling", tooling, sep="\t", file=stream)
-        required = ["python3", FORTRAN, "make", "pdflatex", "biber"]
-        if not MAC:
+        required = [FORTRAN, "make", "pdflatex", "biber"]
+        if WIN:
+            required.append("icx")
+            os.environ.update(QT_QPA_PLATFORM="offscreen", MPLBACKEND="Agg")
+        else:
+            required.append("python3")
+        if LINUX:
             required.extend(["make4ht", "dvisvgm", "kpsewhich", "pdftocairo", "pdftops"])
         if self.args.q:
             required.extend(["sbatch", "squeue", "scancel"])
         missing = [tool for tool in required if not shutil.which(tool)]
         if missing:
             raise RuntimeError("\n".join(f"Missing CI prerequisite: {tool}" for tool in missing))
-        if not MAC:
+        if LINUX:
+            import resource
+
             _, maximum = resource.getrlimit(resource.RLIMIT_STACK)
             resource.setrlimit(resource.RLIMIT_STACK, (maximum, maximum))
         self.python = setup_cfast_python(REPO, lambda command: self.run("stage0_python_setup", command))
@@ -260,22 +273,17 @@ class Pipeline:
     def build(self):
         for program in ("cfast", "smv"):
             if program == "smv":
-                self.run("stage2_build_smv_util", ["./make_LIBS.sh"], SMV / "Build/LIBS" / SMV_TARGET)
+                self.run("stage2_build_smv_util", build_command("make_LIBS"), SMV / "Build/LIBS" / SMV_TARGET)
             for mode, suffix in (("debug", "_db"), ("release", "")):
                 log = f"stage2_build_{program}_{mode}"
                 if program == "cfast":
                     directory = BUILD.with_name(BUILD.name + suffix)
-                    if WIN:
-                       self.run(log, [sys.executable, "make_cfast.bat", "--clean-cfast"], directory)
-                    else:
-                       self.run(log, [sys.executable, "make_cfast.sh", "--clean-cfast"], directory)
-                    binary = directory / f"cfast8_{PLATFORM}{suffix}"
+                    self.run(log, build_command("make_cfast", "--clean-cfast"), directory)
+                    binary = directory / f"cfast8_{PLATFORM}{suffix}{EXE}"
                 else:
-                    if WIN:
-                       self.run(log, [f"./make_smokeview{suffix}.bat"], SMV_BUILD)
-                    else:
-                       self.run(log, [f"./make_smokeview{suffix}.sh"], SMV_BUILD)
-                    binary = SMV_BUILD / f"smokeview_{SMV_PLATFORM}{suffix}"
+                    options = ("-bot",) if WIN else ()
+                    self.run(log, build_command(f"make_smokeview{suffix}", *options), SMV_BUILD)
+                    binary = SMV_BUILD / f"smokeview_{SMV_PLATFORM}{suffix}{EXE}"
                 if not binary.is_file():
                     raise FileNotFoundError(f"Build did not produce {binary}")
                 lines = (self.output / log).read_text().splitlines()
@@ -402,7 +410,7 @@ class Pipeline:
             self.run(log, [sys.executable, "make_guide.py"], directory)
             if "succeeded" not in (self.output / log).read_text() or not (directory / f"{guide}.pdf").is_file():
                 append(self.warnings, f"Guide build failed: {guide}\n" + (self.output / log).read_text())
-        if not MAC:
+        if LINUX:
             if self.warnings.exists():
                 raise RuntimeError("Cannot build online manuals with outstanding warnings.")
             self.run("stage6_online_docs", [self.python, MANUALS / "Online_Docs/build.py"])
@@ -419,10 +427,10 @@ class Pipeline:
         if self.args.U:
             repo, tag = release()
             guides = [self.python, CI / "guides2GH.py", MANUALS, latest]
-            if not MAC:
+            if LINUX:
                 log = "stage7_upload_linux_bundle"
                 self.run(log, [REPO / "Build/CeditQt/build_linux_app.sh", "--python", self.python])
-                self.run(log, [self.python, REPO / "Build/bundle/build_linux_bundle.py",
+                self.run(log, [REPO / "Build/bundle/build_linux_bundle.sh",
                                "--no-update-repos", "--no-build-cfast", "--no-build-smokeview",
                                "--no-build-manuals", "--no-upload-manuals",
                                "--cfast-exe", BUILD / "cfast8_linux",
@@ -443,13 +451,14 @@ class Pipeline:
         print("cfastbot complete")
 
     def email(self):
-        recipient = self.args.m or os.getenv("mailToCFAST")
-        if not recipient and not MAC:
+        recipient = None if WIN else self.args.m or os.getenv("mailToCFAST")
+        if not recipient and LINUX:
             config = subprocess.run(["git", "-C", REPO, "config", "user.email"], text=True, stdout=subprocess.PIPE)
             recipient = config.stdout.strip() or getpass.getuser()
         compiler = "unavailable"
         if shutil.which(FORTRAN):
-            compiler = subprocess.run([FORTRAN, "--version" if MAC else "-v"], text=True,
+            version_flag = "/QV" if WIN else "--version" if MAC else "-v"
+            compiler = subprocess.run([FORTRAN, version_flag], text=True,
                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout.strip()
         tooling = os.getenv("CFAST_CI_TOOLING_REVISION") or git(REPO, "describe", "--tags", "--always", "--dirty")
         details = [f"Host: {socket.gethostname()}", f"repo: {REPO}", f"Logs: {self.output}",

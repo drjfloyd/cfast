@@ -13,9 +13,16 @@ python3 Verification/scripts/Run_CFAST_Cases.py -I gnu --case suppression.in
 python3 Utilities/CI/Run_CFAST_Cases.py --suite Validation --test-UI
 ```
 
-For Windows omit the -q queue_name
+On Windows, run from a compiler-enabled terminal with `ifx`, `icx`, GNU Make, `pdflatex`, and `biber` on `PATH`:
 
-The Python launcher uses the same sibling checkouts, options, environment variables, and state directory as the shell launcher. Use `run_cfastbot.py`, not the internal `cfastbot.py`, to create the run directory and manage cancellation. The Python runner leaves checkout permissions unchanged. The build uses the repository makefiles and the sibling Smokeview build scripts. On Linux, rendering uses `xvfb-run` when available, otherwise it requires an active `DISPLAY`. The optional Linux upload still uses `Build/CeditQt/build_linux_app.sh` to freeze CEditQt; `Build/bundle/build_linux_bundle.py` packages existing artifacts only, without updating repositories or rebuilding binaries and manuals.
+```powershell
+python Utilities/CI/run_cfastbot.py
+python Utilities/CI/Run_CFAST_Cases.py --suite Verification --case suppression.in
+```
+
+The Windows Python launcher runs locally and does not support `-q`, `-U`, or `-m`. It uses native Windows build scripts and executables, without Bash, Xvfb, or Slurm. It builds PDF guides but skips online manuals and saves the report to `email_body.txt` instead of sending mail.
+
+The Python launcher uses the same sibling checkouts, environment variables, and state directory as the shell launcher. Use `run_cfastbot.py`, not the internal `cfastbot.py`, to create the run directory and manage cancellation. The Python runner leaves checkout permissions unchanged. The build uses the repository makefiles and the sibling Smokeview build scripts. On Linux, rendering uses `xvfb-run` when available, otherwise it requires an active `DISPLAY`. The optional Linux upload still uses `Build/CeditQt/build_linux_app.sh` to freeze CEditQt; `Build/bundle/build_linux_bundle.sh` packages existing artifacts without updating repositories or rebuilding binaries and manuals.
 
 The Python suite runners read `scripts/CFAST_Cases.txt` and the picture runners read `scripts/CFAST_Pictures.txt` in each suite. Each non-comment line is one input path relative to the suite, in run order. Keep these lists in sync with the `.sh` lists used by the original Bash and Windows runners. `Utilities/scripts/qcfast.py` runs a single input. Python `.slog` files are standalone Python job scripts; compute nodes need `python3` on `PATH` and access to the selected executables and case directories.
 
@@ -115,7 +122,7 @@ Create `/home/firebot/.cfastbot` before using that log redirection. The log capt
 
 State defaults to `$HOME/.cfastbot`; override it with `CFAST_CI_STATE_DIR`. It must be outside the cleaned checkouts. It contains per-run logs under `runs/` and history. Python environments and the Matplotlib cache live in the repository collection so compute nodes can access them. `latest_run` records the most recent log directory. Each run records repository and submodule revisions and its final exit code. Successful runs save PDFs and revision metadata in `VERSION`; `VERSION_LATEST` contains metadata for the current run.
 
-On Linux and macOS, CI uses `CFAST_CI_PYTHON` when supplied, otherwise the existing sibling `fds/.github/fds_python_env/bin/python`. Only if that FDS interpreter is absent does it run `Utilities/Python/setup_python_env.sh --batchmode` to provision or reuse `cfast/.github/cfast_python_env`. Windows follows the same selection with `Scripts/python.exe` and the PowerShell setup script. An existing FDS environment is checked for required imports but is never rebuilt or updated by CFAST CI; a failed import stops the run and reports the selected interpreter.
+CI uses `CFAST_CI_PYTHON` when supplied, otherwise the interpreter in the sibling `fds/.github/fds_python_env`: `bin/python` on Linux and macOS or `Scripts/python.exe` on Windows. Only if that interpreter is absent does CI provision or reuse `cfast/.github/cfast_python_env`, using the setup code for the respective Python, Bash, or PowerShell launcher. An existing FDS environment is checked for required imports but is never rebuilt or updated by CFAST CI; a failed import stops the run and reports the selected interpreter.
 
 CFAST's `.github/requirements.txt` mirrors FDS's package list and pins. CFAST fallback setup installs its own manifest and the editable `fdsplotlib` package from the sibling `fds/Utilities/Python` directory, and compares CFAST's requirements with its installed snapshot to detect changes. CFAST setup reuses its environment and installs changed requirements in place. The Matplotlib cache is `cfast/.github/cfast_matplotlib`. With Slurm, the selected interpreter, repository collection, and cache must be accessible from compute nodes. Repository preparation deletes ignored files, including these environments; selection occurs afterward. Linux bundle builds also require PyInstaller, which is included in the shared FDS requirements.
 

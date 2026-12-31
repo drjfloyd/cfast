@@ -12,10 +12,12 @@ from Run_CFAST_Cases import read_cases
 
 
 def main(suite):
-    mac = sys.platform == "darwin"
-    platform = "osx" if mac else "linux"
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("-I", default="clang" if mac else "intel", help="Smokeview compiler")
+    platform = {"darwin": "osx", "win32": "win", "linux": "linux"}.get(sys.platform)
+    if not platform:
+        parser.error("Unsupported platform.")
+    extension = ".exe" if platform == "win" else ""
+    parser.add_argument("-I", default="clang" if platform == "osx" else "intel", help="Smokeview compiler")
     parser.add_argument("-p", type=Path, help="Smokeview executable or build directory")
     parser.add_argument("-i", action="store_true", help="use installed Smokeview")
     parser.add_argument("-d", action="store_true", help="use debug Smokeview")
@@ -37,17 +39,17 @@ def main(suite):
         binary = args.p
     else:
         directory = args.p or directory
-        binary = directory / (name + suffix)
+        binary = directory / (name + suffix + extension)
         if args.small or not binary.exists():
-            binary = directory / (name + ("_32" if args.small else "_64") + suffix)
-    exe = "smokeview" if args.i else str(binary.absolute())
+            binary = directory / (name + ("_32" if args.small else "_64") + suffix + extension)
+    exe = "smokeview" + extension if args.i else str(binary.absolute())
     bindir = smv / "for_bundle"
     if not bindir.is_dir():
         bindir = smv / "Build/for_bundle"
     output = suite.parent / "Manuals/CFAST_Validation_Guide/SCRIPT_FIGURES"
     output.mkdir(parents=True, exist_ok=True)
     command = [exe, "-bindir", bindir, "-scriptrenderdir", output, "-runscript"]
-    if not mac and not args.X:
+    if platform == "linux" and not args.X:
         if shutil.which("xvfb-run"):
             command = ["xvfb-run", "-a", *command]
         elif not os.getenv("DISPLAY"):
