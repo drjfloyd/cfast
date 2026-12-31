@@ -2,6 +2,23 @@
 
 CFAST owns the build, Verification/Validation, CEditQt, plotting, manual, and result-processing pipeline in this directory. The single-case launcher is `../scripts/qcfast.sh`. The case lists are in `Verification/scripts` and `Validation/scripts`. These scripts run from any working directory.
 
+## Python entry points (Linux, Windows, and macOS)
+
+With Python 3.9 through 3.14, run the Python pipeline or an individual suite from the CFAST root:
+
+```bash
+python3 Utilities/CI/run_cfastbot.py
+python3 Utilities/CI/run_cfastbot.py -q queue_name -U -m your@email.address
+python3 Verification/scripts/Run_CFAST_Cases.py -I gnu --case suppression.in
+python3 Utilities/CI/Run_CFAST_Cases.py --suite Validation --test-UI
+```
+
+For Windows omit the -q queue_name
+
+The Python launcher uses the same sibling checkouts, options, environment variables, and state directory as the shell launcher. Use `run_cfastbot.py`, not the internal `cfastbot.py`, to create the run directory and manage cancellation. The Python runner leaves checkout permissions unchanged. The build uses the repository makefiles and the sibling Smokeview build scripts. On Linux, rendering uses `xvfb-run` when available, otherwise it requires an active `DISPLAY`. The optional Linux upload still uses `Build/CeditQt/build_linux_app.sh` to freeze CEditQt; `Build/bundle/build_linux_bundle.py` packages existing artifacts only, without updating repositories or rebuilding binaries and manuals.
+
+The Python suite runners read `scripts/CFAST_Cases.txt` and the picture runners read `scripts/CFAST_Pictures.txt` in each suite. Each non-comment line is one input path relative to the suite, in run order. Keep these lists in sync with the `.sh` lists used by the original Bash and Windows runners. `Utilities/scripts/qcfast.py` runs a single input. Python `.slog` files are standalone Python job scripts; compute nodes need `python3` on `PATH` and access to the selected executables and case directories.
+
 ## Run a suite
 
 From the CFAST repository root:
