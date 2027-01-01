@@ -29,7 +29,7 @@ def job_script(command, directory, name, queue, prefix, ui):
     if queue:
         options = {
             "job-name": re.sub(r"[^a-zA-Z0-9_.-]", "_", prefix + name),
-            "output": f'"{base}.log"', "error": f'"{base}.err"',
+            "output": f'"{base}.console.log"', "error": f'"{base}.err"',
             "partition": queue, "ntasks": "1", "cpus-per-task": "1",
             "mem": os.getenv("SLURM_MEM"), "mem-per-cpu": os.getenv("SLURM_MEMPERCPU"),
         }
@@ -49,7 +49,7 @@ def job_script(command, directory, name, queue, prefix, ui):
         "    print('Start time:', time.ctime(), flush=True)",
     ])
     if ui:
-        lines.append("    os.environ.update(QT_QPA_PLATFORM='offscreen', MPLBACKEND='Agg')")
+       lines.append("    os.environ.update(QT_QPA_PLATFORM='offscreen', MPLBACKEND='Agg', PYTHONIOENCODING='utf-8')")
     lines.extend([
         f"    rc = subprocess.call({command!r})",
         "    if rc < 0:",
@@ -98,7 +98,7 @@ def run_case(path, *, exe=None, queue=None, prefix="", strip=False, stop=False,
         return 0
     if queue and not shutil.which("sbatch"):
         raise FileNotFoundError("sbatch not found")
-    log, err, status, slog = (directory / f"{name}.{ext}" for ext in ("log", "err", "exit", "slog"))
+    log, err, status, slog = (directory / f"{name}.{ext}" for ext in ("console.log", "err", "exit", "slog"))
     for old in (status, log, err):
         old.unlink(missing_ok=True)
     if not ui:
@@ -107,6 +107,7 @@ def run_case(path, *, exe=None, queue=None, prefix="", strip=False, stop=False,
         else:
             stop_file.unlink(missing_ok=True)
     slog.write_text(script, encoding="utf-8")
+
     if not queue:
         print(f"Running locally: {path}", flush=True)
         with log.open("w") as out, err.open("w") as errors:
