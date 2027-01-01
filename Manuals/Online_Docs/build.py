@@ -14,6 +14,7 @@ def main():
     argparse.ArgumentParser(description=__doc__).parse_args()
     directory = Path(__file__).resolve().parent
     manuals = ("tech", "user", "validation", "config")
+    os.environ["PYTHONUTF8"] = "1"
     for options in (["--check"], []):
         for manual in manuals:
             subprocess.run([sys.executable, "preview/build_preview.py", "--manual", manual, *options],

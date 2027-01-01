@@ -28,6 +28,7 @@ MANUALS = REPO / "Manuals"
 PLOTS = MANUALS / "CFAST_Validation_Guide/SCRIPT_FIGURES/Scatterplots"
 MAC = sys.platform == "darwin"
 LINUX = sys.platform == "linux"
+WIN = sys.platform == "win32" or "win"
 EXE = ".exe" if WIN else ""
 if MAC:
    COMPILER = "gnu"
@@ -410,7 +411,7 @@ class Pipeline:
             self.run(log, [sys.executable, "make_guide.py"], directory)
             if "succeeded" not in (self.output / log).read_text() or not (directory / f"{guide}.pdf").is_file():
                 append(self.warnings, f"Guide build failed: {guide}\n" + (self.output / log).read_text())
-        if LINUX:
+        if LINUX or WIN:
             if self.warnings.exists():
                 raise RuntimeError("Cannot build online manuals with outstanding warnings.")
             self.run("stage6_online_docs", [self.python, MANUALS / "Online_Docs/build.py"])
