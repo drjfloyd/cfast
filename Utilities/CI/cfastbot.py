@@ -71,7 +71,7 @@ def git(repo, *args):
 def scheduler(command, *, optional_accounting=False):
     result = subprocess.run(command, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE if optional_accounting else None, text=True)
-     if result.returncode:
+    if result.returncode:
         if optional_accounting and "slurm accounting storage is disabled" in result.stderr.lower():
             return None
         if optional_accounting and result.stderr:
