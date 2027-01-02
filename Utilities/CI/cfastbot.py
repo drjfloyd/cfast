@@ -18,7 +18,7 @@ import sys
 import time
 
 from guides2GH import GUIDES, release
-from run_cfastbot import CI, REPO, WIN, parse_options
+from run_cfastbot import CI, REPO, parse_options
 from setup_python import setup_cfast_python
 
 SMV = REPO.parent / "smv"
@@ -28,7 +28,7 @@ MANUALS = REPO / "Manuals"
 PLOTS = MANUALS / "CFAST_Validation_Guide/SCRIPT_FIGURES/Scatterplots"
 MAC = sys.platform == "darwin"
 LINUX = sys.platform == "linux"
-WIN = sys.platform == "win32" or "win"
+WIN = (sys.platform == "win32" or sys.platform=="win")
 EXE = ".exe" if WIN else ""
 if MAC:
    COMPILER = "gnu"
@@ -68,9 +68,16 @@ def git(repo, *args):
     return subprocess.check_output(["git", "-C", repo, *args], text=True).strip()
 
 
-def scheduler(command):
-    result = subprocess.run(command, stdout=subprocess.PIPE, text=True)
-    if result.returncode:
+def scheduler(command, *, optional_accounting=False):
+    result = subprocess.run(command, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE if optional_accounting else None, text=True)
+     if result.returncode:
+        if optional_accounting and "slurm accounting storage is disabled" in result.stderr.lower():
+            return None
+        if optional_accounting and result.stderr:
+            print(result.stderr, end="" if result.stderr.endswith("\n") else "\n", file=sys.stderr)
+        if not optional_accounting:
+            raise RuntimeError(f"Slurm query failed: {command[0]}")
         print(f"Slurm query failed: {command[0]}", file=sys.stderr)
         return {}
     records = {}
@@ -95,12 +102,18 @@ def wait_case_manifest(manifest, label, report, check_time):
     failed = 0
     previous = ""
     next_report = 0
+    accounting_available = bool(shutil.which("sacct"))
     while pending:
         queue = scheduler(["squeue", "-h", "-u", getpass.getuser(), "-o", "%i|%T"])
         accounting = {}
-        if shutil.which("sacct"):
-            accounting = scheduler(["sacct", "-n", "-P", "-j", ",".join(pending),
-                                    "--format=JobID,State,ExitCode"])
+        missing = [job for job, status in pending.items() if job not in queue and not status.is_file()]
+        if accounting_available and missing:
+            accounting = scheduler(["sacct", "-n", "-P", "-j", ",".join(missing),
+                                    "--format=JobID,State,ExitCode"], optional_accounting=True)
+            if accounting is None:
+                print("Slurm accounting is disabled; using job exit files to confirm completion.")
+                accounting_available = False
+                accounting = {}
         counts = Counter()
         for job, status in list(pending.items()):
             error = ""
